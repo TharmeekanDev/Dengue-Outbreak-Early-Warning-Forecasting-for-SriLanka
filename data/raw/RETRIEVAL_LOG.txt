@@ -1,0 +1,7 @@
+retrieved: 2026-11-25 12:04
+cases: https://github.com/thiyangt/denguedatahub/raw/main/data/srilanka_weekly_data.rda
+  rows=26753
+climate: https://archive-api.open-meteo.com/v1/archive
+  range=2006-12-23..2026-09-13
+  sources={'era5_land': ['temperature_2m_mean', 'relative_humidity_2m_mean'], 'era5': ['precipitation_sum']}
+  rows=187330
