@@ -63,10 +63,4 @@ With case and climate data 2 weeks late, the 4-week error is 84.1, against 105.5
 - Case counts are extracted automatically from reports and are not verified here, particularly for 2022.
 - Three districts only. The system supports, and does not replace, public health judgement.
 
-## Use of AI tools
-TODO: edit so that this is accurate and matches your course rules.
-Claude was used to help write the dashboard, notebook 06, the `repo_approach` notebooks and a first draft of this documentation.
 
-## Related work
-`repo_approach/` applies the method of an earlier University of Peradeniya project to this data, for comparison:
-[cepdnaclk/e18-4yp](https://github.com/cepdnaclk/e18-4yp-Dengue-outbreak-prediction-in-Sri-Lanka-using-machine-learning-techniques).
