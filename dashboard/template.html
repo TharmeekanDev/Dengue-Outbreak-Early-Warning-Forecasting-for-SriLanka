@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dengue Early Warning - Sri Lanka</title>
+<style>
+body{margin:0;padding:20px;font-family:Segoe UI,Arial,sans-serif;color:#333;background:linear-gradient(90deg,#ffe4e1,#fff0e4);min-height:100vh}
+main{max-width:1200px;margin:auto}h1{text-align:center;margin:4px 0 18px}h2{font-size:18px;margin:0 0 8px}
+.bar{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-bottom:16px}
+label{font-weight:600;font-size:13px;display:flex;flex-direction:column;gap:4px}
+select{font-size:15px;padding:8px 10px;border:1px solid #ccc;border-radius:6px;background:#fff;min-width:130px}
+.card{background:#fff;border-radius:8px;padding:16px;margin-bottom:16px;overflow-x:auto}
+.tiles{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:16px}
+.tile{background:#fff;border-radius:8px;padding:10px 20px;text-align:center;min-width:150px}.tile b{display:block;font-size:24px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:6px 10px;border-bottom:1px solid #eee;text-align:right}
+td:first-child,th:first-child{text-align:left}tr.sel{background:#e8f5e9;font-weight:600}
+svg{width:100%;height:auto;display:block}.note{font-size:13px;color:#666}
+#status{font-size:20px;font-weight:700;margin:8px 0}
+</style></head><body><main>
+<h1>Dengue Outbreak Early Warning in Sri Lanka</h1>
+<div class="bar">
+<label>District<select id="district"></select></label>
+<label>Forecast model<select id="model"></select></label>
+<label>Compare with<select id="compare"></select></label>
+<label>Weeks ahead<select id="h"></select></label>
+<label>Test year<select id="year"></select></label>
+<label>Warning method<select id="warn"></select></label>
+<label>Outbreak threshold<select id="q"><option value="90">90th percentile</option><option value="95">95th percentile</option></select></label>
+</div>
+<div class="tiles" id="tiles"></div>
+<div class="card"><h2 id="t1"></h2><svg id="c1" viewBox="0 0 1160 340"></svg></div>
+<div class="card"><h2 id="t2"></h2><svg id="c2" viewBox="0 0 1160 220"></svg><div class="note" id="n2"></div></div>
+<div class="card"><h2>Forecast from a chosen week</h2>
+<div class="bar"><label>Data up to week ending<select id="week"></select></label></div>
+<div id="status"></div><table id="ft"></table></div>
+<div class="card"><h2 id="t3"></h2><table id="mt"></table>
+<p class="note">Scored on past weeks only: each year's model was trained on earlier data. Lower error is better.</p></div>
+</main><script>
+const D=/*DATA*/null;
+const NAMES={gbm_all:"Gradient boosting (with climate)",gbm_nocl:"Gradient boosting (no climate)",sarima:"SARIMA-style",gbm_level:"Gradient boosting (level)",naive:"Same as this week",avg4:"Average of last 4 weeks",seasonal:"Same week last year"};
+const WARN={gbm_all:["Gradient boosting (with climate)",2,.5],gbm_nocl:["Gradient boosting (no climate)",3,.5],rule:["Rule: cases at 70% of threshold",4,.7],sarima:["SARIMA forecast reaches threshold",5,1]};
+const $=id=>document.getElementById(id), col=m=>5+D.methods.indexOf(m);
+const opt=(id,list,sel)=>{$(id).innerHTML=list.map(([v,t])=>`<option value="${v}">${t}</option>`).join("");if(sel!==undefined)$(id).value=sel};
+const order=["gbm_all","gbm_nocl","sarima","gbm_level","naive","avg4","seasonal"];
+opt("district",D.districts.map(d=>[d,d]));opt("model",order.map(m=>[m,NAMES[m]]));
+opt("compare",[["","None"],...order.map(m=>[m,NAMES[m]])],"naive");
+opt("h",[1,2,3,4].map(h=>[h,h]),4);opt("year",[["all","All years"],...D.years.map(y=>[y,y])]);
+opt("warn",Object.entries(WARN).map(([k,v])=>[k,v[0]]));
+const t=s=>Date.parse(s), fmt=v=>v==null?"–":Math.round(v).toLocaleString();
+function weeks(){const d=$("district").value,list=[...D.actual[d]].reverse().map(a=>[a[0],a[0]]);opt("week",list,D.future[d].origin)}
+function chart(id,x0,x1,ymax,series,bands,hl){
+ const s=$(id),W=1160,H=+s.getAttribute("viewBox").split(" ")[3],L=60,R=10,T=26,B=28;
+ const X=v=>L+(v-x0)/(x1-x0||1)*(W-L-R), Y=v=>H-B-v/ymax*(H-T-B);let o="";
+ (bands||[]).forEach(a=>o+=`<rect x="${X(a)-3}" y="${T}" width="6" height="${H-T-B}" fill="#d9363e" opacity=".15"/>`);
+ for(let i=0;i<=4;i++){const v=ymax*i/4;o+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee"/><text x="${L-6}" y="${Y(v)+4}" font-size="12" text-anchor="end">${ymax<=1?v.toFixed(2):fmt(v)}</text>`}
+ const span=(x1-x0)/864e5;for(let dt=new Date(x0);dt<=x1;dt.setUTCMonth(dt.getUTCMonth()+1,1)){const m=dt.getUTCMonth();if(dt<x0||(span>800?m!==0:m%2))continue;
+  o+=`<text x="${X(+dt)}" y="${H-8}" font-size="12" text-anchor="middle">${span>800?dt.getUTCFullYear():dt.toISOString().slice(0,7)}</text>`}
+ let lx=L;series.forEach(se=>{let path="",pen=false,px=0;se.p.forEach(([x,y])=>{if(se.gap&&x-px>15*864e5)pen=false;px=x;if(y==null||x<x0||x>x1){pen=false;return}path+=(pen?"L":"M")+X(x).toFixed(1)+" "+Y(Math.min(y,ymax)).toFixed(1);pen=true});
+  o+=`<path d="${path}" fill="none" stroke="${se.c}" stroke-width="${se.w||1.6}" ${se.dash?'stroke-dasharray="5 4"':""}/>`;
+  if(se.dots)se.p.forEach(([x,y])=>{if(y!=null&&x>=x0&&x<=x1)o+=`<circle cx="${X(x)}" cy="${Y(Math.min(y,ymax))}" r="3.5" fill="${se.c}"/>`});
+  se.p.forEach(([x,y])=>{if(y!=null&&x>=x0&&x<=x1)o+=`<circle cx="${X(x)}" cy="${Y(Math.min(y,ymax))}" r="5" fill="transparent"><title>${se.n}\n${new Date(x).toISOString().slice(0,10)}: ${ymax<=1||se.dec?y.toFixed(2):fmt(y)}</title></circle>`});
+  o+=`<line x1="${lx}" x2="${lx+18}" y1="10" y2="10" stroke="${se.c}" stroke-width="3" ${se.dash?'stroke-dasharray="5 4"':""}/><text x="${lx+23}" y="14" font-size="12">${se.n}</text>`;lx+=40+se.n.length*6.5});
+ if(hl!=null&&hl>=x0&&hl<=x1)o+=`<line x1="${X(hl)}" x2="${X(hl)}" y1="${T}" y2="${H-B}" stroke="#4caf50" stroke-width="1.5"/>`;
+ s.innerHTML=o}
+function err(rows,m){let a=0,q=0,n=0;rows.forEach(r=>{const v=r[col(m)];if(v==null)return;const e=v-r[2];a+=Math.abs(e);q+=e*e;n++});return n?[a/n,Math.sqrt(q/n),n]:[null,null,0]}
+function draw(){
+ const d=$("district").value,m=$("model").value,c=$("compare").value,h=+$("h").value,y=$("year").value,w=$("warn").value,q=$("q").value,week=$("week").value;
+ const F=D.future[d],inY=r=>y==="all"||r==y;
+ const rows=D.rows[`${d}|${h}`].filter(r=>inY(r[4]));
+ const act=D.actual[d].filter(a=>inY(+a[0].slice(0,4))).map(a=>[t(a[0]),a[1]]);
+ const showF=y==="all"||y==D.years[D.years.length-1];
+ const fpts=k=>F.f[k].map((v,i)=>[t(F.origin)+(i+1)*6048e5,v]);
+ const series=[{n:"Actual",c:"#3f51b5",p:act},{n:NAMES[m],c:"#e4572e",p:rows.map(r=>[t(r[1]),r[col(m)]])}];
+ if(c&&c!==m)series.push({n:NAMES[c],c:"#999",w:1,p:rows.map(r=>[t(r[1]),r[col(c)]])});
+ if(showF)series.push({n:"Beyond the data",c:"#e4572e",dash:1,dots:1,p:fpts(m)});
+ const x0=act[0][0],x1=Math.max(act[act.length-1][0],showF?t(F.origin)+4*6048e5:0);
+ const ymax=Math.max(10,...series.flatMap(s=>s.p.map(p=>p[1]||0)))*1.05;
+ chart("c1",x0,x1,ymax,series,null,t(week));
+ $("t1").textContent=`${d}: actual cases and forecasts made ${h} week(s) ahead`;
+ const [mae,rmse]=err(rows,m),base=err(rows,"naive")[0];
+ const [wn,wi,cut]=WARN[w];
+ const cl=D.cls[`${d}|${q}`].filter(r=>inY(r[6]));
+ let tp=0,warned=0,pos=0;cl.forEach(r=>{const hit=r[wi]!=null&&r[wi]>=cut;if(hit)warned++;if(r[1]){pos++;if(hit)tp++}});
+ const pct=(a,b)=>b?Math.round(100*a/b)+"%":"–";
+ $("tiles").innerHTML=[["Average error (MAE)",fmt(mae)],["RMSE",fmt(rmse)],["Better than 'same as this week'",mae==null?"–":Math.round(100*(1-mae/base))+"%"],["Outbreak weeks caught",pct(tp,pos)],["Warnings that were right",pct(tp,warned)]].map(([a,b])=>`<div class="tile">${a}<b>${b}</b></div>`).join("");
+ const isP=w.startsWith("gbm");
+ const top=isP?1:Math.max(1.5,...cl.map(r=>r[wi]||0));
+ chart("c2",x0,x1,top,[{n:isP?"Warning probability":"Score (cases ÷ threshold)",c:"#222",dec:1,gap:1,p:cl.map(r=>[t(r[0]),r[wi]])},{n:"Warning line",c:"#d9363e",dash:1,dec:1,p:[[x0,cut],[x1,cut]]}],cl.filter(r=>r[1]).map(r=>t(r[0])),t(week));
+ $("t2").textContent=`Outbreak warning: ${wn}`;
+ $("n2").textContent="Red shading: an outbreak really did start within the next 4 weeks. Gaps: already in an outbreak, or not scored.";
+ // chosen week
+ const latest=week===F.origin,actual=Object.fromEntries(D.actual[d]);
+ let thr,value,already;
+ if(latest){const W=F.warn[q];thr=W.thr;value=W[w];already=W.already}
+ else{thr=D.thr[`${q}|${week.slice(0,4)}|${d}`];const r=D.cls[`${d}|${q}`].find(r=>r[0]===week);value=r?r[wi]:null;already=actual[week]!=null&&thr!=null&&actual[week]>=thr}
+ let msg,colr="#333";
+ if(already){msg="Already at or above the outbreak threshold";colr="#d9363e"}
+ else if(value==null)msg="No warning score for this week";
+ else if(value>=cut){msg="WARNING: possible outbreak in the next 4 weeks";colr="#d9363e"}
+ else{msg="No warning for the next 4 weeks";colr="#2e7d32"}
+ $("status").style.color=colr;
+ $("status").textContent=msg+(already||value==null?"":` (${isP?"model score "+value.toFixed(2):"score "+value.toFixed(2)})`)+(thr!=null?` · threshold ${fmt(thr)} cases a week`:"");
+ let html=`<tr><th>Weeks ahead</th><th>Week ending</th><th>${NAMES[m]}</th><th>Actual</th></tr>`;
+ for(let k=1;k<=4;k++){const date=new Date(t(week)+k*6048e5).toISOString().slice(0,10);
+  const r=D.rows[`${d}|${k}`].find(r=>r[0]===week),v=latest?F.f[m][k-1]:r?r[col(m)]:null;
+  html+=`<tr><td>${k}</td><td>${date}</td><td>${fmt(v)}</td><td>${fmt(actual[date])}</td></tr>`}
+ $("ft").innerHTML=html;
+ $("t3").textContent=`Model comparison: ${d}, ${h} week(s) ahead, ${y==="all"?"all test years":y}`;
+ const res=order.map(k=>[k,...err(rows,k)]).sort((a,b)=>a[1]-b[1]);
+ $("mt").innerHTML="<tr><th>Model</th><th>MAE</th><th>RMSE</th><th>Weeks scored</th></tr>"+res.map(([k,a,b,n])=>`<tr class="${k===m?"sel":""}"><td>${NAMES[k]}</td><td>${a==null?"–":a.toFixed(1)}</td><td>${b==null?"–":b.toFixed(1)}</td><td>${n}</td></tr>`).join("")}
+document.querySelectorAll("select").forEach(e=>e.addEventListener("change",()=>{if(e.id==="district")weeks();draw()}));
+weeks();draw();
+</script></body></html>

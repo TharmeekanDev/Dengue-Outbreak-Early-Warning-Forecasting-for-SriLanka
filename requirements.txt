@@ -1,0 +1,12 @@
+# Python 3.13.9. Versions marked == were read from the ml_env environment.
+# TODO: pin the others with the versions on your PC (see docs/reproducibility_checklist.md).
+numpy==2.4.2
+scikit-learn==1.8.0
+scipy==1.17.1
+pandas
+matplotlib
+statsmodels
+requests
+pyreadr
+ipykernel
+jupyter
