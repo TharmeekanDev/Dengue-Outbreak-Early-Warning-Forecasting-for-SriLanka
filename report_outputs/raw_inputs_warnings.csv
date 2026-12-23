@@ -1,0 +1,5 @@
+method,PR-AUC,precision,recall,warnings
+"rule, cleaned",0.379,0.357,0.545,171
+"rule, raw inputs",0.382,0.361,0.545,169
+"gbm_all, cleaned",0.38,0.364,0.634,195
+"gbm_all, raw inputs",0.391,0.36,0.634,197

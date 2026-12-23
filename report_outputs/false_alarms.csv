@@ -1,0 +1,5 @@
+method,false alarms,crossed in weeks 5-8,peak reached 80-100% of threshold,neither,median peak (share of threshold)
+rule,110,19,42,49,0.81
+sarima,17,3,10,4,0.85
+gbm_nocl,155,43,38,74,0.75
+gbm_all,124,22,38,64,0.77
